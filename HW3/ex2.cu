@@ -1,3 +1,7 @@
+/* This file should be almost identical to ex2.cu from homework 2. */
+/* once the TODOs in this file are complete, the RPC version of the server/client should work correctly. */
+
+#include "ex3.h"
 #include "ex2.h"
 #include <cuda/atomic>
 #include <new>          
@@ -5,11 +9,9 @@
 
 #define HIST_SIZE   256
 
-
-__device__
- void prefix_sum(int arr[], int arr_size) {
-    // TODO complete according to hw1
-    
+__device__ void prefix_sum(int arr[], int arr_size) {
+    //TODO complete according to HW2
+    //(This file should be almost identical to ex2.cu from homework 2.)
     int tid       = threadIdx.x;
     int nthreads  = blockDim.x;
     int local_buf[8];
@@ -34,17 +36,17 @@ __device__
 /**
  * Perform interpolation on a single image
  *
- * @param maps 3D array ([TILES_COUNT][TILES_COUNT][256]) of
- *             the tiles’ maps, in global memory.
+ * @param maps 3D array ([TILES_COUNT][TILES_COUNT][256]) of    
+ *             the tilesâ€™ maps, in global memory.
  * @param in_img single input image, in global memory.
  * @param out_img single output buffer, in global memory.
  */
-__device__
- void interpolate_device(uchar* maps ,uchar *in_img, uchar* out_img);
+__device__ void interpolate_device(uchar* maps ,uchar *in_img, uchar* out_img);
 
-__device__
-void process_image(uchar *in_img, uchar *out_img, uchar* maps) {
-    // TODO complete according to hw1
+
+__device__ void process_image(uchar *all_in, uchar *all_out, uchar* maps) {
+    //TODO complete according to HW2
+    //(This file should be almost identical to ex2.cu from homework 2.)
     __shared__ int s_hist[HIST_SIZE];
 
     int tid          = threadIdx.x;
@@ -61,7 +63,7 @@ void process_image(uchar *in_img, uchar *out_img, uchar* maps) {
             for (int p = tid; p < TPIX; p += nthreads) {
                 int y = ty * TILE_WIDTH + p / TILE_WIDTH;
                 int x = tx * TILE_WIDTH + p % TILE_WIDTH;
-                atomicAdd(&s_hist[in_img[y * IMG_WIDTH + x]], 1);
+                atomicAdd(&s_hist[all_in[y * IMG_WIDTH + x]], 1);
             }
             __syncthreads();
 
@@ -74,105 +76,12 @@ void process_image(uchar *in_img, uchar *out_img, uchar* maps) {
         }
     }
 
-    interpolate_device(maps, in_img, out_img);
+    interpolate_device(maps, all_in, all_out);
 }
 
 
-__global__
-void process_image_kernel(uchar *in_img, uchar *out_img, uchar* maps){
-    process_image(in_img, out_img, maps);
-}
-
-
-class streams_server : public image_processing_server
-{
-private:
-    // TODO define stream server context (memory buffers, streams, etc...)
-    cudaStream_t streams[STREAM_COUNT];
-    uchar       *d_in   [STREAM_COUNT];
-    uchar       *d_out  [STREAM_COUNT];
-    uchar       *d_maps [STREAM_COUNT];
-    int          stream_img_id[STREAM_COUNT];   // -1 == free
-    int          next_dequeue_idx;
-
-public:
-    streams_server()
-    {
-        // TODO initialize context (memory buffers, streams, etc...)
-        for (int i = 0; i < STREAM_COUNT; ++i) {
-            CUDA_CHECK(cudaStreamCreate(&streams[i]));
-            CUDA_CHECK(cudaMalloc(&d_in  [i], IMG_WIDTH * IMG_HEIGHT));
-            CUDA_CHECK(cudaMalloc(&d_out [i], IMG_WIDTH * IMG_HEIGHT));
-            CUDA_CHECK(cudaMalloc(&d_maps[i], TILE_COUNT * TILE_COUNT * 256));
-            stream_img_id[i] = -1;
-        }
-        next_dequeue_idx = 0;
-    }
-
-    ~streams_server() override
-    {
-        // TODO free resources allocated in constructor
-        for (int i = 0; i < STREAM_COUNT; ++i) {
-            CUDA_CHECK(cudaStreamSynchronize(streams[i]));
-            CUDA_CHECK(cudaStreamDestroy(streams[i]));
-            CUDA_CHECK(cudaFree(d_in  [i]));
-            CUDA_CHECK(cudaFree(d_out [i]));
-            CUDA_CHECK(cudaFree(d_maps[i]));
-        }
-    }
-
-    bool enqueue(int img_id, uchar *img_in, uchar *img_out) override
-    {
-        // TODO place memory transfers and kernel invocation in streams if possible.
-        for (int i = 0; i < STREAM_COUNT; ++i) {
-            if (stream_img_id[i] == -1) {
-                stream_img_id[i] = img_id;
-                CUDA_CHECK(cudaMemcpyAsync(d_in[i], img_in,
-                                           IMG_WIDTH * IMG_HEIGHT,
-                                           cudaMemcpyHostToDevice, streams[i]));
-                process_image_kernel<<<1, 1024, 0, streams[i]>>>(d_in[i], d_out[i], d_maps[i]);
-                CUDA_CHECK(cudaMemcpyAsync(img_out, d_out[i],
-                                           IMG_WIDTH * IMG_HEIGHT,
-                                           cudaMemcpyDeviceToHost, streams[i]));
-                return true;
-            }
-        }
-        return false;
-    }
-
-    bool dequeue(int *img_id) override
-    {
-        // TODO query (don't block) streams for any completed requests.
-        for (int k = 0; k < STREAM_COUNT; ++k) {
-            int i = (next_dequeue_idx + k) % STREAM_COUNT;
-            if (stream_img_id[i] == -1) continue;
-
-            cudaError_t status = cudaStreamQuery(streams[i]);
-            switch (status) {
-            case cudaSuccess:
-                *img_id = stream_img_id[i];
-                stream_img_id[i] = -1;
-                next_dequeue_idx = (i + 1) % STREAM_COUNT;
-                return true;
-            case cudaErrorNotReady:
-                continue;
-            default:
-                CUDA_CHECK(status);
-                return false;
-            }
-        }
-        return false; 
-    }
-};
-
-
-std::unique_ptr<image_processing_server> create_streams_server()
-{
-    return std::make_unique<streams_server>();
-}
-
-
-// TODO implement a lock
+// TODO complete according to HW2:
+//          implement a lock,
 class ttas_lock {
 public:
     cuda::atomic<int> state;   // 0 = free, 1 = held
@@ -188,8 +97,7 @@ public:
     }
 };
 
-
-// TODO implement a MPMC queue
+//          implement a MPMC queue,
 struct request_slot  { int img_id; uchar *in_img; uchar *out_img; };
 struct response_slot { int img_id; };
 
@@ -203,10 +111,8 @@ struct cpu_gpu_ring {
     T                *slots;      // points to slots[capacity]
 };
 
-
-// TODO implement the persistent kernel
-__global__
-void persistent_kernel(cpu_gpu_ring<request_slot>  *req_q,
+//          implement the persistent kernel,
+__global__ void persistent_kernel(cpu_gpu_ring<request_slot>  *req_q,
                        cpu_gpu_ring<response_slot> *resp_q,
                        ttas_lock                   *req_pop_lock,
                        ttas_lock                   *resp_push_lock,
@@ -264,8 +170,7 @@ void persistent_kernel(cpu_gpu_ring<request_slot>  *req_q,
     }
 }
 
-
-// TODO implement a function for calculating the threadblocks count
+//          implement a function for calculating the threadblocks count
 static int calc_threadblocks(int threads_per_block)
 {
     int dev;
@@ -301,15 +206,21 @@ static int next_pow2(int x)
 }
 
 
+// (This file should be almost identical to ex2.cu from homework 2.)
+
+
 class queue_server : public image_processing_server
 {
-private:
-    // TODO define queue server context (memory buffers, etc...)
+public:
+    //TODO complete according to HW2
+    //(This file should be almost identical to ex2.cu from homework 2.)
     int                            num_blocks;
     int                            queue_capacity;
 
     void                          *req_q_buf;
     void                          *resp_q_buf;
+    size_t                         req_bytes;
+    size_t                         resp_bytes;
     cuda::atomic<int>             *stop_flag;
 
     cpu_gpu_ring<request_slot>    *req_q;
@@ -317,17 +228,16 @@ private:
 
     ttas_lock                     *d_req_pop_lock;
     ttas_lock                     *d_resp_push_lock;
-public:
+
     queue_server(int threads)
     {
-        // TODO initialize host state
-        // TODO launch GPU persistent kernel with given number of threads, and calculated number of threadblocks
+        //TODO complete according to HW2
+        //(This file should be almost identical to ex2.cu from homework 2.)
         num_blocks     = calc_threadblocks(threads);
         queue_capacity = next_pow2(16 * num_blocks); // queue size = 2^ceil(log2(16 * #threadblocks))
 
         // ---- Request queue (CPU -> GPU): pinned host memory ----
-        size_t req_bytes  = sizeof(cpu_gpu_ring<request_slot>)
-                          + queue_capacity * sizeof(request_slot);
+        req_bytes  = sizeof(cpu_gpu_ring<request_slot>) + queue_capacity * sizeof(request_slot);
         CUDA_CHECK(cudaMallocHost(&req_q_buf, req_bytes));
         req_q = new (req_q_buf) cpu_gpu_ring<request_slot>();
         req_q->capacity = queue_capacity;
@@ -337,8 +247,7 @@ public:
         req_q->slots = reinterpret_cast<request_slot*>(static_cast<char*>(req_q_buf) + sizeof(cpu_gpu_ring<request_slot>));
 
         // ---- Response queue (GPU -> CPU): pinned host memory ----
-        size_t resp_bytes = sizeof(cpu_gpu_ring<response_slot>)
-                          + queue_capacity * sizeof(response_slot);
+        resp_bytes = sizeof(cpu_gpu_ring<response_slot>) + queue_capacity * sizeof(response_slot);
         CUDA_CHECK(cudaMallocHost(&resp_q_buf, resp_bytes));
         resp_q = new (resp_q_buf) cpu_gpu_ring<response_slot>();
         resp_q->capacity = queue_capacity;
@@ -363,7 +272,8 @@ public:
 
     ~queue_server() override
     {
-        // TODO free resources allocated in constructor
+        //TODO complete according to HW2
+        //(This file should be almost identical to ex2.cu from homework 2.)
         stop_flag->store(1, cuda::memory_order_release);
         CUDA_CHECK(cudaDeviceSynchronize());
 
@@ -376,8 +286,8 @@ public:
 
     bool enqueue(int img_id, uchar *img_in, uchar *img_out) override
     {
-        // TODO push new task into queue if possible
-
+        //TODO complete according to HW2
+        //(This file should be almost identical to ex2.cu from homework 2.)
         int t = req_q->tail.load(cuda::memory_order_relaxed);
         int h = req_q->head.load(cuda::memory_order_acquire);
         if (t - h >= req_q->capacity)
@@ -391,21 +301,21 @@ public:
 
     bool dequeue(int *img_id) override
     {
-        // TODO query (don't block) the producer-consumer queue for any responses.
+        //TODO complete according to HW2
+        //(This file should be almost identical to ex2.cu from homework 2.)
         int h = resp_q->head.load(cuda::memory_order_relaxed);
         int t = resp_q->tail.load(cuda::memory_order_acquire);
         if (h >= t)
             return false;
 
-        // TODO return the img_id of the request that was completed.
         *img_id = resp_q->slots[h & resp_q->mask].img_id;
         resp_q->head.store(h + 1, cuda::memory_order_release);
-        return true;
+        return true;    
     }
 };
 
 
-std::unique_ptr<image_processing_server> create_queues_server(int threads)
+std::unique_ptr<queue_server> create_queues_server(int threads)
 {
     return std::make_unique<queue_server>(threads);
 }
