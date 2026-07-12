@@ -10,8 +10,6 @@
 #define HIST_SIZE   256
 
 __device__ void prefix_sum(int arr[], int arr_size) {
-    //TODO complete according to HW2
-    //(This file should be almost identical to ex2.cu from homework 2.)
     int tid       = threadIdx.x;
     int nthreads  = blockDim.x;
     int local_buf[8];
@@ -45,13 +43,11 @@ __device__ void interpolate_device(uchar* maps ,uchar *in_img, uchar* out_img);
 
 
 __device__ void process_image(uchar *all_in, uchar *all_out, uchar* maps) {
-    //TODO complete according to HW2
-    //(This file should be almost identical to ex2.cu from homework 2.)
     __shared__ int s_hist[HIST_SIZE];
 
     int tid          = threadIdx.x;
     int nthreads     = blockDim.x;
-    const int TPIX   = TILE_WIDTH * TILE_WIDTH;   // pixels per tile
+    const int TPIX   = TILE_WIDTH * TILE_WIDTH;
 
     for (int ty = 0; ty < TILE_COUNT; ty++) {
         for (int tx = 0; tx < TILE_COUNT; tx++) {
@@ -80,8 +76,6 @@ __device__ void process_image(uchar *all_in, uchar *all_out, uchar* maps) {
 }
 
 
-// TODO complete according to HW2:
-//          implement a lock,
 class ttas_lock {
 public:
     cuda::atomic<int> state;   // 0 = free, 1 = held
@@ -97,7 +91,6 @@ public:
     }
 };
 
-//          implement a MPMC queue,
 struct request_slot  { int img_id; uchar *in_img; uchar *out_img; };
 struct response_slot { int img_id; };
 
@@ -111,7 +104,6 @@ struct cpu_gpu_ring {
     T                *slots;      // points to slots[capacity]
 };
 
-//          implement the persistent kernel,
 __global__ void persistent_kernel(cpu_gpu_ring<request_slot>  *req_q,
                        cpu_gpu_ring<response_slot> *resp_q,
                        ttas_lock                   *req_pop_lock,
@@ -170,7 +162,6 @@ __global__ void persistent_kernel(cpu_gpu_ring<request_slot>  *req_q,
     }
 }
 
-//          implement a function for calculating the threadblocks count
 static int calc_threadblocks(int threads_per_block)
 {
     int dev;
@@ -206,14 +197,10 @@ static int next_pow2(int x)
 }
 
 
-// (This file should be almost identical to ex2.cu from homework 2.)
-
-
 class queue_server : public image_processing_server
 {
 public:
-    //TODO complete according to HW2
-    //(This file should be almost identical to ex2.cu from homework 2.)
+
     int                            num_blocks;
     int                            queue_capacity;
 
@@ -231,8 +218,7 @@ public:
 
     queue_server(int threads)
     {
-        //TODO complete according to HW2
-        //(This file should be almost identical to ex2.cu from homework 2.)
+
         num_blocks     = calc_threadblocks(threads);
         queue_capacity = next_pow2(16 * num_blocks); // queue size = 2^ceil(log2(16 * #threadblocks))
 
@@ -272,8 +258,6 @@ public:
 
     ~queue_server() override
     {
-        //TODO complete according to HW2
-        //(This file should be almost identical to ex2.cu from homework 2.)
         stop_flag->store(1, cuda::memory_order_release);
         CUDA_CHECK(cudaDeviceSynchronize());
 
@@ -286,8 +270,6 @@ public:
 
     bool enqueue(int img_id, uchar *img_in, uchar *img_out) override
     {
-        //TODO complete according to HW2
-        //(This file should be almost identical to ex2.cu from homework 2.)
         int t = req_q->tail.load(cuda::memory_order_relaxed);
         int h = req_q->head.load(cuda::memory_order_acquire);
         if (t - h >= req_q->capacity)
@@ -301,8 +283,6 @@ public:
 
     bool dequeue(int *img_id) override
     {
-        //TODO complete according to HW2
-        //(This file should be almost identical to ex2.cu from homework 2.)
         int h = resp_q->head.load(cuda::memory_order_relaxed);
         int t = resp_q->tail.load(cuda::memory_order_acquire);
         if (h >= t)
